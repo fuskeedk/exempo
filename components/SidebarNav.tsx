@@ -10,6 +10,7 @@ const links = [
   { href: "/sager", label: "Arbejdssedler", tour: "nav-sager" },
   { href: "/tilbud", label: "Tilbud", office: true, tour: "nav-tilbud" },
   { href: "/kalender", label: "Planlægning", office: true, tour: "nav-planlaegning" },
+  { href: "/kalender/log", label: "Revisionslog", office: true },
   { href: "/kunder", label: "Kunder", tour: "nav-kunder" },
   { href: "/varer", label: "Varer", office: true, module: "catalog" as const },
   { href: "/vognlager", label: "Vognlager", module: "van" as const },

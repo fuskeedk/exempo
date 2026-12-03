@@ -76,6 +76,27 @@ export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   ANDET: "Andet",
 };
 
+export const CASE_PRIORITIES = ["LAV", "NORMAL", "HOJ", "AKUT"] as const;
+export type CasePriority = (typeof CASE_PRIORITIES)[number];
+export const CASE_PRIORITY_LABELS: Record<CasePriority, string> = {
+  LAV: "Lav",
+  NORMAL: "Normal",
+  HOJ: "Høj",
+  AKUT: "Akut",
+};
+export const CASE_PRIORITY_TONE: Record<CasePriority, string> = {
+  LAV: "stone",
+  NORMAL: "sky",
+  HOJ: "amber",
+  AKUT: "rose",
+};
+export const CASE_PRIORITY_RANK: Record<CasePriority, number> = {
+  AKUT: 0,
+  HOJ: 1,
+  NORMAL: 2,
+  LAV: 3,
+};
+
 export const PRICING_MODES = ["FORBRUG", "FAST_PRIS", "KALKULATION"] as const;
 export type PricingMode = (typeof PRICING_MODES)[number];
 export const PRICING_MODE_LABELS: Record<PricingMode, string> = {
@@ -248,6 +269,10 @@ export function isPricingMode(value: string): value is PricingMode {
 
 export function isOrderType(value: string): value is OrderType {
   return (ORDER_TYPES as readonly string[]).includes(value);
+}
+
+export function isCasePriority(value: string): value is CasePriority {
+  return (CASE_PRIORITIES as readonly string[]).includes(value);
 }
 
 export const EMPLOYEE_COLORS = [

@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { Flash } from "@/components/Flash";
-import { CoverageBadge, StatusBadge } from "@/components/StatusBadge";
+import { CoverageBadge, PriorityBadge, StatusBadge } from "@/components/StatusBadge";
 import { Card, PageHeader, Select } from "@/components/ui";
 import { canManageOffice, canSeeCaseCoverage, requireSession } from "@/lib/auth";
-import { CASE_TRADES, TRADE_LABELS } from "@/lib/catalog";
+import {
+  CASE_PRIORITIES,
+  CASE_PRIORITY_LABELS,
+  CASE_PRIORITY_RANK,
+  CASE_TRADES,
+  TRADE_LABELS,
+  isCasePriority,
+} from "@/lib/catalog";
 import { caseEconomics } from "@/lib/coverage";
 import { CASE_STATES, STATE_LABELS, isCaseState } from "@/lib/fsm";
 import { prisma } from "@/lib/prisma";
@@ -11,17 +18,19 @@ import { prisma } from "@/lib/prisma";
 export default async function CasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string; q?: string; besked?: string }>;
+  searchParams: Promise<{ state?: string; prioritet?: string; q?: string; besked?: string }>;
 }) {
   const user = await requireSession();
-  const { state, q, besked } = await searchParams;
+  const { state, prioritet, q, besked } = await searchParams;
   const office = canManageOffice(user.role);
+  const priorityFilter = prioritet && isCasePriority(prioritet) ? prioritet : "";
 
   const cases = await prisma.case.findMany({
     where: {
       AND: [
         office ? {} : { assignedToId: user.id },
         state && isCaseState(state) ? { state } : {},
+        priorityFilter ? { priority: priorityFilter } : {},
         q
           ? {
               OR: [
@@ -40,7 +49,14 @@ export default async function CasesPage({
       timeEntries: true,
       materials: true,
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ updatedAt: "desc" }],
+  });
+
+  const ranked = [...cases].sort((a, b) => {
+    const aRank = isCasePriority(a.priority) ? CASE_PRIORITY_RANK[a.priority] : 99;
+    const bRank = isCasePriority(b.priority) ? CASE_PRIORITY_RANK[b.priority] : 99;
+    if (aRank !== bRank) return aRank - bRank;
+    return b.updatedAt.getTime() - a.updatedAt.getTime();
   });
 
   return (
@@ -67,6 +83,14 @@ export default async function CasesPage({
             </option>
           ))}
         </Select>
+        <Select name="prioritet" defaultValue={priorityFilter}>
+          <option value="">Alle prioriteter</option>
+          {CASE_PRIORITIES.map((item) => (
+            <option key={item} value={item}>
+              {CASE_PRIORITY_LABELS[item]}
+            </option>
+          ))}
+        </Select>
         <button className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold">
           Filtrér
         </button>
@@ -78,12 +102,13 @@ export default async function CasesPage({
               <th className="px-5 py-3">Sag</th>
               <th className="px-5 py-3">Kunde / sted</th>
               <th className="px-5 py-3">Medarbejder</th>
+              <th className="px-5 py-3">Prioritet</th>
               <th className="px-5 py-3">Status</th>
               {office ? <th className="px-5 py-3">DG</th> : null}
             </tr>
           </thead>
           <tbody>
-            {cases.map((sag) => {
+            {ranked.map((sag) => {
               const economics = caseEconomics(sag);
               return (
                 <tr key={sag.id} className="border-t border-line">
@@ -101,6 +126,9 @@ export default async function CasesPage({
                   </td>
                   <td className="px-5 py-3">{sag.assignedTo?.name ?? "—"}</td>
                   <td className="px-5 py-3">
+                    <PriorityBadge priority={sag.priority} />
+                  </td>
+                  <td className="px-5 py-3">
                     <StatusBadge state={sag.state} />
                   </td>
                   {office ? (
@@ -117,7 +145,7 @@ export default async function CasesPage({
             })}
           </tbody>
         </table>
-        {cases.length === 0 ? (
+        {ranked.length === 0 ? (
           <p className="px-5 py-8 text-sm text-muted">Ingen sager matcher filteret.</p>
         ) : null}
       </Card>

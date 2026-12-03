@@ -206,6 +206,12 @@ export async function resolveMailConnectHost(hostname: string): Promise<{ host: 
   return { host: servername, servername };
 }
 
+export type MailAttachment = {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+};
+
 async function deliverMail(
   connectHost: string,
   servername: string,
@@ -216,6 +222,7 @@ async function deliverMail(
     text: string;
     html: string;
     messageId?: string;
+    attachments?: MailAttachment[];
   },
 ) {
   const secure = input.profile.encryption === "ssl" || input.profile.port === 465;
@@ -241,6 +248,11 @@ async function deliverMail(
     text: input.text,
     html: input.html,
     messageId: input.messageId,
+    attachments: input.attachments?.map((file) => ({
+      filename: file.filename,
+      content: file.content,
+      contentType: file.contentType,
+    })),
   });
   return { messageId: String(info.messageId || input.messageId || "") };
 }
@@ -252,6 +264,7 @@ export async function sendMail(input: {
   text: string;
   html: string;
   messageId?: string;
+  attachments?: MailAttachment[];
 }) {
   const target = await resolveMailConnectHost(input.profile.host);
   try {

@@ -531,9 +531,22 @@ export async function deleteTimesheetActivity(input: {
   const user = await requireSession();
   const worker = await calendarOwner(user, input.forUserId);
   const office = canManageOffice(user.role);
+  const {
+    bookingDeleteSummary,
+    scheduleClearSummary,
+    stringifyAuditPayload,
+  } = await import("@/lib/audit-log");
+  const { formatNumericDateTime } = await import("@/lib/dates");
+  const { absenceLabel } = await import("@/lib/catalog");
 
   if (input.activityId) {
-    const activity = await prisma.calendarActivity.findUnique({ where: { id: input.activityId } });
+    const activity = await prisma.calendarActivity.findUnique({
+      where: { id: input.activityId },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        case: { select: { id: true, caseNumber: true, title: true, customerName: true } },
+      },
+    });
     if (!activity) throw new Error("Aktiviteten findes ikke.");
     if (!office && activity.userId !== user.id) {
       throw new Error("Du kan kun slette din egen tid.");
@@ -541,16 +554,85 @@ export async function deleteTimesheetActivity(input: {
     if (office && activity.userId !== worker.id && activity.userId !== user.id) {
       throw new Error("Aktiviteten tilhører en anden medarbejder.");
     }
+    const kindLabel = isAbsenceKind(activity.kind) ? absenceLabel(activity.kind) : activity.kind;
     await removeLinkedTime(activity);
-    await prisma.calendarActivity.delete({ where: { id: activity.id } });
+    await prisma.$transaction([
+      prisma.auditLog.create({
+        data: {
+          kind: "CALENDAR_BOOKING_DELETED",
+          summary: bookingDeleteSummary({
+            workerName: activity.user.name,
+            startLabel: formatNumericDateTime(activity.start),
+            endLabel: formatNumericDateTime(activity.end),
+            caseNumber: activity.case?.caseNumber,
+            kindLabel,
+          }),
+          actorUserId: user.id,
+          actorName: user.name,
+          actorEmail: user.email,
+          caseId: activity.caseId ?? "",
+          caseNumber: activity.case?.caseNumber ?? "",
+          targetUserId: activity.userId,
+          targetName: activity.user.name,
+          payloadJson: stringifyAuditPayload({
+            activity: {
+              id: activity.id,
+              userId: activity.userId,
+              caseId: activity.caseId,
+              start: activity.start.toISOString(),
+              end: activity.end.toISOString(),
+              kind: activity.kind,
+              status: activity.status,
+              note: activity.note,
+              allDay: activity.allDay,
+              timeEntryId: activity.timeEntryId,
+              absenceId: activity.absenceId,
+            },
+            worker: activity.user,
+            case: activity.case,
+          }),
+        },
+      }),
+      prisma.calendarActivity.delete({ where: { id: activity.id } }),
+    ]);
     if (activity.caseId) revalidatePath(`/sager/${activity.caseId}`);
   } else if (input.source === "case" && input.caseId) {
-    const sag = await prisma.case.findUnique({ where: { id: input.caseId } });
+    const sag = await prisma.case.findUnique({
+      where: { id: input.caseId },
+      include: { assignedTo: { select: { id: true, name: true, email: true } } },
+    });
     if (!sag) throw new Error("Sagen findes ikke.");
     if (!office && sag.assignedToId && sag.assignedToId !== user.id) {
       throw new Error("Du kan kun slette din egen planlagte tid.");
     }
     await prisma.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          kind: "CASE_SCHEDULE_CLEARED",
+          summary: scheduleClearSummary({
+            caseNumber: sag.caseNumber,
+            workerName: sag.assignedTo?.name,
+          }),
+          actorUserId: user.id,
+          actorName: user.name,
+          actorEmail: user.email,
+          caseId: sag.id,
+          caseNumber: sag.caseNumber,
+          targetUserId: sag.assignedToId ?? "",
+          targetName: sag.assignedTo?.name ?? "",
+          payloadJson: stringifyAuditPayload({
+            case: {
+              id: sag.id,
+              caseNumber: sag.caseNumber,
+              title: sag.title,
+              assignedToId: sag.assignedToId,
+              scheduledStart: sag.scheduledStart?.toISOString() ?? null,
+              scheduledEnd: sag.scheduledEnd?.toISOString() ?? null,
+            },
+            assignedTo: sag.assignedTo,
+          }),
+        },
+      });
       await tx.case.update({
         where: { id: sag.id },
         data: { scheduledStart: null, scheduledEnd: null },
@@ -573,6 +655,7 @@ export async function deleteTimesheetActivity(input: {
   revalidatePath("/min-dag");
   revalidatePath("/tid");
   revalidatePath("/kalender");
+  revalidatePath("/kalender/log");
   revalidatePath("/");
 }
 

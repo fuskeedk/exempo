@@ -37,6 +37,7 @@ model User {
   assignedCases Case[]         @relation("AssignedTo")
   ledCases      Case[]         @relation("ProjectLeader")
   documents     Document[]
+  documentShares DocumentShare[]
   timeEntries   TimeEntry[]
   caseEvents    CaseEvent[]
   klsReports    KlsReport[]
@@ -192,6 +193,7 @@ model Case {
   reverseCharge    Boolean   @default(false)
   orderType        String    @default("SKADE")
   pricingMode      String    @default("FAST_PRIS")
+  priority         String    @default("NORMAL")
   state            String    @default("NY")
   trade            String    @default("ANDET")
   assignedToId     String?
@@ -207,6 +209,7 @@ model Case {
 
   events      CaseEvent[]
   documents   Document[]
+  documentShares DocumentShare[]
   timeEntries TimeEntry[]
   materials   Material[]
   klsReports  KlsReport[]
@@ -218,6 +221,7 @@ model Case {
   @@index([state])
   @@index([assignedToId])
   @@index([scheduledStart])
+  @@index([priority])
 }
 
 model CaseEvent {
@@ -244,6 +248,36 @@ model Document {
   uploadedById String?
   uploadedBy   User?    @relation(fields: [uploadedById], references: [id])
   createdAt    DateTime @default(now())
+  shareItems   DocumentShareItem[]
+}
+
+model DocumentShare {
+  id          String   @id @default(cuid())
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  token       String   @unique
+  message     String   @default("")
+  toCustomer  Boolean  @default(false)
+  toLeader    Boolean  @default(false)
+  viaEmail    Boolean  @default(false)
+  viaApp      Boolean  @default(false)
+  emailedTo   String   @default("")
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  items       DocumentShareItem[]
+
+  @@index([caseId])
+}
+
+model DocumentShareItem {
+  id         String        @id @default(cuid())
+  shareId    String
+  share      DocumentShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  documentId String
+  document   Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([shareId, documentId])
 }
 
 model TimeEntry {
@@ -594,4 +628,23 @@ model Timesheet {
   @@unique([userId, period, start])
   @@index([status])
   @@index([start])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  kind         String
+  summary      String
+  actorUserId  String   @default("")
+  actorName    String   @default("")
+  actorEmail   String   @default("")
+  caseId       String   @default("")
+  caseNumber   String   @default("")
+  targetUserId String   @default("")
+  targetName   String   @default("")
+  payloadJson  String   @default("{}")
+  createdAt    DateTime @default(now())
+
+  @@index([kind, createdAt])
+  @@index([caseNumber])
+  @@index([createdAt])
 }

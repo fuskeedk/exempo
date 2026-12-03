@@ -25,8 +25,11 @@ async function main() {
   await prisma.material.deleteMany();
   await prisma.timeEntry.deleteMany();
   await prisma.absence.deleteMany();
+  await prisma.documentShareItem.deleteMany().catch(() => undefined);
+  await prisma.documentShare.deleteMany().catch(() => undefined);
   await prisma.document.deleteMany();
   await prisma.caseEvent.deleteMany();
+  await prisma.auditLog.deleteMany().catch(() => undefined);
   await prisma.resourceBooking.deleteMany();
   await prisma.resource.deleteMany();
   await prisma.quoteLine.deleteMany();
@@ -273,6 +276,7 @@ async function main() {
       insuranceCompany: "Tryg",
       claimNumber: "TRY-88421",
       state: "I_GANG",
+      priority: "HOJ",
       trade: "TOMRER",
       assignedToId: lars.id,
       projectLeaderId: pl.id,
@@ -329,6 +333,7 @@ async function main() {
       insuranceCompany: "Topdanmark",
       claimNumber: "TOP-10211",
       state: "KLS",
+      priority: "AKUT",
       trade: "ELEKTRIKER",
       assignedToId: sofie.id,
       projectLeaderId: pl.id,

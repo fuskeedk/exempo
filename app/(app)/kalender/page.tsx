@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { addDays } from "date-fns";
 import { bookResourceAction, createResourceAction } from "@/app/actions/resources";
 import { SchedulingBoard, type ScheduleJob } from "@/components/SchedulingBoard";
@@ -233,6 +234,12 @@ export default async function PlanningPage({
 
   return (
     <div className="sch-page">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <p className="text-muted">Sletninger af sager og bookinger gemmes i revisionsloggen.</p>
+        <Link href="/kalender/log" className="font-semibold text-pine-2 hover:underline">
+          Revisionslog
+        </Link>
+      </div>
       <SchedulingBoard
         days={calendarDays}
         jobs={uniqueTimesheetJobs([...jobs, ...activityJobs])}
