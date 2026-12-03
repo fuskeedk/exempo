@@ -543,6 +543,96 @@ describe("arbejdsseddel", () => {
   });
 });
 
+describe("revisionslog", () => {
+  it("labels deletion kinds and builds summaries", async () => {
+    const {
+      AUDIT_KIND_LABELS,
+      bookingDeleteSummary,
+      caseDeleteSummary,
+      isAuditKind,
+      parseAuditPayload,
+      scheduleClearSummary,
+      stringifyAuditPayload,
+    } = await import("./audit-log");
+    assert.equal(isAuditKind("CASE_DELETED"), true);
+    assert.equal(AUDIT_KIND_LABELS.CALENDAR_BOOKING_DELETED, "Kalenderbooking slettet");
+    assert.match(caseDeleteSummary({ caseNumber: "EX-1", title: "Tag", customerName: "Bo" }), /EX-1/);
+    assert.match(
+      bookingDeleteSummary({
+        workerName: "Lars",
+        startLabel: "1/1 08:00",
+        endLabel: "1/1 12:00",
+        caseNumber: "EX-2",
+      }),
+      /Lars/,
+    );
+    assert.match(scheduleClearSummary({ caseNumber: "EX-3", workerName: "Sofie" }), /Sofie/);
+    const raw = stringifyAuditPayload({ ok: true });
+    assert.deepEqual(parseAuditPayload<{ ok: boolean }>(raw), { ok: true });
+  });
+});
+
+describe("prioritet og dokumentdeling", () => {
+  it("ranks and labels case priorities", async () => {
+    const { CASE_PRIORITY_LABELS, CASE_PRIORITY_RANK, isCasePriority } = await import("./catalog");
+    assert.equal(isCasePriority("AKUT"), true);
+    assert.equal(isCasePriority("MEDIUM"), false);
+    assert.equal(CASE_PRIORITY_LABELS.HOJ, "Høj");
+    assert.equal(CASE_PRIORITY_RANK.AKUT < CASE_PRIORITY_RANK.NORMAL, true);
+  });
+
+  it("builds document share mail and event notes", async () => {
+    const {
+      buildDocumentShareEmail,
+      customerDocumentSharePath,
+      documentShareEventNote,
+      documentShareRecipients,
+      parseDocumentIds,
+      publicDocumentFilePath,
+    } = await import("./document-share");
+    assert.deepEqual(parseDocumentIds(["a", "b,a", ""]), ["a", "b"]);
+    assert.deepEqual(
+      documentShareRecipients({
+        toCustomer: true,
+        toLeader: true,
+        customerEmail: "kunde@example.dk",
+        leaderEmail: "bad",
+      }),
+      [{ kind: "customer", email: "kunde@example.dk" }],
+    );
+    const mail = buildDocumentShareEmail({
+      caseNumber: "EX-1",
+      title: "Test",
+      customerName: "Familie Møller",
+      recipientName: "Familie Møller",
+      companyName: "Exempo",
+      companyEmail: "kontor@exempo.dk",
+      senderName: "Lars",
+      message: "Her er fotomappen",
+      documents: [{ id: "1", originalName: "foto.pdf", mimeType: "application/pdf", size: 10, category: "FOTO" }],
+      shareUrl: "https://example/t/exempo/docs/tok",
+      recipientKind: "customer",
+    });
+    assert.match(mail.subject, /EX-1/);
+    assert.match(mail.text, /foto\.pdf/);
+    assert.match(mail.html, /Her er fotomappen/);
+    assert.equal(customerDocumentSharePath("exempo", "tok"), "/t/exempo/docs/tok");
+    assert.equal(publicDocumentFilePath("exempo", "tok", "doc1"), "/api/public-docs/exempo/tok/doc1");
+    assert.match(
+      documentShareEventNote({
+        documentNames: ["foto.pdf"],
+        toCustomer: true,
+        toLeader: false,
+        viaEmail: true,
+        viaApp: true,
+        emailedTo: ["kunde@example.dk"],
+        shareUrl: "https://example/link",
+      }),
+      /kunden/,
+    );
+  });
+});
+
 describe("indkøb", () => {
   it("maps Minuba inbox tabs and order references", async () => {
     const {

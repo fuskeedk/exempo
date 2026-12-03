@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { transitionCaseAction } from "@/app/actions/cases";
+import { sendCaseDocumentsAction } from "@/app/actions/documents";
 import { createCaseCreditNoteAction, createInvoiceAction } from "@/app/actions/invoices";
 import { DeleteInvoiceDraftButton } from "@/components/DeleteInvoiceDraftButton";
 import { WORK_ORDER_STAGES, workOrderIgangActions, workOrderStageIndex, workOrderStageTone } from "@/lib/workorder";
@@ -164,26 +165,51 @@ export function WorkOrderPipeline({
   );
 }
 
+type DocRow = {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  category: string;
+  createdAt: string;
+  uploader: string;
+};
+
 export function WorkOrderDocTools({
+  caseId,
+  customerName,
+  customerEmail,
+  projectLeaderName,
+  projectLeaderEmail,
   documents,
 }: {
-  documents: Array<{
-    id: string;
-    originalName: string;
-    mimeType: string;
-    size: number;
-    category: string;
-    createdAt: string;
-    uploader: string;
-  }>;
+  caseId: string;
+  customerName: string;
+  customerEmail: string;
+  projectLeaderName: string;
+  projectLeaderEmail: string;
+  documents: DocRow[];
 }) {
   const [mode, setMode] = useState<"list" | "gallery">("list");
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return documents;
     return documents.filter((doc) => doc.originalName.toLowerCase().includes(q) || doc.category.toLowerCase().includes(q));
   }, [documents, query]);
+
+  function toggle(id: string) {
+    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
+
+  function toggleAll() {
+    if (selected.length === filtered.length) {
+      setSelected([]);
+      return;
+    }
+    setSelected(filtered.map((doc) => doc.id));
+  }
 
   return (
     <>
@@ -205,21 +231,50 @@ export function WorkOrderDocTools({
         <div className="wo-gallery">
           {filtered.length === 0 ? <p className="wo-empty">Ingen dokumentation.</p> : null}
           {filtered.map((doc) => (
-            <a key={doc.id} href={`/api/files/${doc.id}`} target="_blank" className="wo-gallery-item">
-              {doc.mimeType.startsWith("image/") ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/files/${doc.id}`} alt={doc.originalName} />
-              ) : (
-                <span>{doc.originalName}</span>
-              )}
-            </a>
+            <div key={doc.id} className="wo-gallery-item">
+              <label className="wo-gallery-select">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(doc.id)}
+                  onChange={() => toggle(doc.id)}
+                />
+                <span className="sr-only">Vælg {doc.originalName}</span>
+              </label>
+              <a href={`/api/files/${doc.id}`} target="_blank" rel="noreferrer" className="wo-gallery-open">
+                {doc.mimeType.startsWith("image/") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/api/files/${doc.id}`} alt={doc.originalName} />
+                ) : (
+                  <span className="wo-gallery-file">
+                    <span className="wo-gallery-file-icon" aria-hidden="true">
+                      {doc.mimeType === "application/pdf" ? "PDF" : "FIL"}
+                    </span>
+                    <span className="wo-gallery-file-name" title={doc.originalName}>
+                      {doc.originalName}
+                    </span>
+                  </span>
+                )}
+                {doc.mimeType.startsWith("image/") ? (
+                  <span className="wo-gallery-caption" title={doc.originalName}>
+                    {doc.originalName}
+                  </span>
+                ) : null}
+              </a>
+            </div>
           ))}
         </div>
       ) : (
         <table className="wo-table">
           <thead>
             <tr>
-              <th></th>
+              <th>
+                <input
+                  type="checkbox"
+                  checked={filtered.length > 0 && selected.length === filtered.length}
+                  onChange={toggleAll}
+                  aria-label="Vælg alle"
+                />
+              </th>
               <th>Detaljer</th>
               <th>Beskrivelse</th>
               <th>Størrelse</th>
@@ -238,7 +293,12 @@ export function WorkOrderDocTools({
               filtered.map((doc) => (
                 <tr key={doc.id}>
                   <td>
-                    <input type="checkbox" />
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(doc.id)}
+                      onChange={() => toggle(doc.id)}
+                      aria-label={`Vælg ${doc.originalName}`}
+                    />
                   </td>
                   <td>
                     {doc.mimeType.startsWith("image/") ? (
@@ -264,6 +324,51 @@ export function WorkOrderDocTools({
           </tbody>
         </table>
       )}
+
+      <form action={sendCaseDocumentsAction} className="wo-doc-send">
+        <input type="hidden" name="caseId" value={caseId} />
+        {selected.map((id) => (
+          <input key={id} type="hidden" name="documentIds" value={id} />
+        ))}
+        <p className="wo-hint">
+          {selected.length === 0
+            ? "Vælg dokumenter for at sende dem til kunden og/eller projektlederen."
+            : `${selected.length} dokument${selected.length === 1 ? "" : "er"} valgt.`}
+        </p>
+        <div className="wo-doc-send-grid">
+          <fieldset>
+            <legend>Modtagere</legend>
+            <label className="wo-check">
+              <input type="checkbox" name="toCustomer" value="1" defaultChecked={Boolean(customerEmail)} />
+              Kunde{customerName ? ` · ${customerName}` : ""}
+              {customerEmail ? ` (${customerEmail})` : " (mangler e-mail)"}
+            </label>
+            <label className="wo-check">
+              <input type="checkbox" name="toLeader" value="1" defaultChecked={Boolean(projectLeaderEmail)} />
+              Projektleder{projectLeaderName ? ` · ${projectLeaderName}` : ""}
+              {projectLeaderEmail ? ` (${projectLeaderEmail})` : " (mangler e-mail)"}
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Kanal</legend>
+            <label className="wo-check">
+              <input type="checkbox" name="viaEmail" value="1" defaultChecked />
+              E-mail (vedhæftede filer)
+            </label>
+            <label className="wo-check">
+              <input type="checkbox" name="viaApp" value="1" defaultChecked />
+              I appen / kundelink
+            </label>
+          </fieldset>
+        </div>
+        <label className="wo-span">
+          Besked (valgfri)
+          <textarea name="message" rows={3} placeholder="Kort besked til modtagerne" />
+        </label>
+        <button type="submit" className="wo-doc-send-btn" disabled={selected.length === 0}>
+          Send dokumentation
+        </button>
+      </form>
     </>
   );
 }

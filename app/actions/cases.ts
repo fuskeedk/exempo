@@ -5,7 +5,7 @@ import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canManageOffice, requireRole, requireSession } from "@/lib/auth";
-import { isTrade, isPricingMode, isOrderType, canDeleteCase } from "@/lib/catalog";
+import { isTrade, isPricingMode, isOrderType, isCasePriority, canDeleteCase } from "@/lib/catalog";
 import { defaultSlotOnDay, FULL_DAY_CLOCK_HOURS, parseDateInput, parseDayParam, shiftScheduleToDay, slotAtHour, atTimeOnDay } from "@/lib/dates";
 import { canTransition, isCaseState, isTimeLocked, TIME_LOCKED_MESSAGE, type CaseState } from "@/lib/fsm";
 import { parseKrToOre } from "@/lib/money";
@@ -124,6 +124,7 @@ export async function createCaseAction(formData: FormData) {
       reverseCharge: str(formData, "reverseCharge") === "1",
       orderType: str(formData, "orderType") || "SKADE",
       pricingMode: isPricingMode(str(formData, "pricingMode")) ? str(formData, "pricingMode") : "FORBRUG",
+      priority: isCasePriority(str(formData, "priority")) ? str(formData, "priority") : "NORMAL",
       trade: isTrade(trade) ? trade : "ANDET",
       projectLeaderId,
       assignedToId,
@@ -249,6 +250,7 @@ export async function patchCaseAction(formData: FormData) {
         requisition: str(formData, "requisition"),
         claimNumber: str(formData, "claimNumber"),
         orderType: isOrderType(str(formData, "orderType")) ? str(formData, "orderType") : sag.orderType,
+        priority: isCasePriority(str(formData, "priority")) ? str(formData, "priority") : sag.priority,
       },
     });
   } else if (section === "staff") {
@@ -626,13 +628,33 @@ export async function addCaseNoteAction(formData: FormData) {
 }
 
 export async function deleteCaseAction(formData: FormData) {
-  await requireRole(["ADMIN", "PL"]);
+  const user = await requireRole(["ADMIN", "PL"]);
   const id = str(formData, "id");
   const sag = await prisma.case.findUnique({
     where: { id },
     include: {
-      invoices: { select: { status: true } },
-      documents: { select: { filename: true } },
+      assignedTo: { select: { id: true, name: true, email: true } },
+      projectLeader: { select: { id: true, name: true, email: true } },
+      invoices: { select: { id: true, invoiceNumber: true, status: true, kind: true } },
+      documents: { select: { id: true, filename: true, originalName: true, mimeType: true, category: true } },
+      timeEntries: {
+        select: { id: true, userId: true, hours: true, date: true, kind: true, note: true, hourlyRate: true },
+      },
+      materials: {
+        select: { id: true, name: true, quantity: true, unitPrice: true, costPrice: true, sku: true },
+      },
+      calendarActivities: {
+        select: {
+          id: true,
+          userId: true,
+          start: true,
+          end: true,
+          kind: true,
+          status: true,
+          note: true,
+          allDay: true,
+        },
+      },
     },
   });
   if (!sag) throw new Error("Sagen findes ikke.");
@@ -640,7 +662,71 @@ export async function deleteCaseAction(formData: FormData) {
     throw new Error("Sagen kan ikke slettes, fordi der er sendte fakturaer.");
   }
 
+  const { caseDeleteSummary, stringifyAuditPayload } = await import("@/lib/audit-log");
+  const snapshot = {
+    case: {
+      id: sag.id,
+      caseNumber: sag.caseNumber,
+      title: sag.title,
+      description: sag.description,
+      customerId: sag.customerId,
+      customerName: sag.customerName,
+      customerAddress: sag.customerAddress,
+      customerPostal: sag.customerPostal,
+      customerCity: sag.customerCity,
+      customerPhone: sag.customerPhone,
+      customerEmail: sag.customerEmail,
+      insuranceCompany: sag.insuranceCompany,
+      claimNumber: sag.claimNumber,
+      requisition: sag.requisition,
+      orderType: sag.orderType,
+      pricingMode: sag.pricingMode,
+      priority: sag.priority,
+      state: sag.state,
+      trade: sag.trade,
+      assignedToId: sag.assignedToId,
+      projectLeaderId: sag.projectLeaderId,
+      scheduledStart: sag.scheduledStart?.toISOString() ?? null,
+      scheduledEnd: sag.scheduledEnd?.toISOString() ?? null,
+      estimatedRevenue: sag.estimatedRevenue,
+      estimatedCost: sag.estimatedCost,
+      createdAt: sag.createdAt.toISOString(),
+    },
+    assignedTo: sag.assignedTo,
+    projectLeader: sag.projectLeader,
+    invoices: sag.invoices,
+    documents: sag.documents.map(({ filename: _filename, ...doc }) => doc),
+    timeEntries: sag.timeEntries.map((row) => ({
+      ...row,
+      date: row.date.toISOString(),
+    })),
+    materials: sag.materials,
+    calendarActivities: sag.calendarActivities.map((row) => ({
+      ...row,
+      start: row.start.toISOString(),
+      end: row.end.toISOString(),
+    })),
+  };
+
   await prisma.$transaction([
+    prisma.auditLog.create({
+      data: {
+        kind: "CASE_DELETED",
+        summary: caseDeleteSummary({
+          caseNumber: sag.caseNumber,
+          title: sag.title,
+          customerName: sag.customerName,
+        }),
+        actorUserId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        caseId: sag.id,
+        caseNumber: sag.caseNumber,
+        targetUserId: sag.assignedToId ?? "",
+        targetName: sag.assignedTo?.name ?? "",
+        payloadJson: stringifyAuditPayload(snapshot),
+      },
+    }),
     prisma.purchase.updateMany({ where: { caseId: id }, data: { caseId: null } }),
     prisma.quote.updateMany({ where: { caseId: id }, data: { caseId: null } }),
     prisma.resourceBooking.updateMany({ where: { caseId: id }, data: { caseId: "" } }),
@@ -665,6 +751,7 @@ export async function deleteCaseAction(formData: FormData) {
   revalidatePath("/");
   revalidatePath("/okonomi");
   revalidatePath("/kalender");
+  revalidatePath("/kalender/log");
   revalidatePath("/min-dag");
   redirect(`/sager?besked=${encodeURIComponent(`Sagen ${sag.caseNumber} er slettet.`)}`);
 }

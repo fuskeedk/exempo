@@ -3,7 +3,6 @@ import {
   addTimeEntryAction,
   assignCaseToCalendarAction,
   transitionCaseAction,
-  updateCaseAction,
 } from "@/app/actions/cases";
 import { addCatalogMaterialAction } from "@/app/actions/products";
 import { AoProductSearch } from "@/components/AoProductSearch";
@@ -14,7 +13,6 @@ import { createExtraWorkAction, setExtraWorkStatusAction } from "@/app/actions/f
 import { CoverageBadge, InvoiceBadge, PipelineDots, StatusBadge } from "@/components/StatusBadge";
 import { KlsForm, KlsStartForm } from "@/components/KlsForm";
 import { SubmitButton } from "@/components/SubmitButton";
-import { AddressAutocomplete } from "@/components/AddressAutocomplete";
 import { Card, Field, Input, Select, Textarea } from "@/components/ui";
 import type { SessionUser } from "@/lib/auth";
 import { canManageOffice, canSeeCaseCoverage } from "@/lib/auth";
@@ -25,10 +23,8 @@ import {
   TIME_KIND_LABELS,
   TIME_KINDS,
   ORDER_TYPE_LABELS,
-  PRICING_MODES,
   PRICING_MODE_LABELS,
   TRADE_LABELS,
-  CASE_TRADES,
   isTrade,
 } from "@/lib/catalog";
 import type { CaseEconomics } from "@/lib/coverage";
@@ -42,7 +38,7 @@ import {
   isTimeLocked,
   type CaseState,
 } from "@/lib/fsm";
-import { formatKr, oreToKrInput, percent } from "@/lib/money";
+import { formatKr, percent } from "@/lib/money";
 import type { Prisma } from "@prisma/client";
 
 type CaseFull = Prisma.CaseGetPayload<{
@@ -557,75 +553,6 @@ export function Timeline({ sag }: { sag: CaseFull }) {
           </li>
         ))}
       </ol>
-    </Card>
-  );
-}
-
-export function StamdataForm({ sag, user }: { sag: CaseFull; user: SessionUser }) {
-  if (!canManageOffice(user.role)) return null;
-  return (
-    <Card>
-      <h2 className="font-serif text-xl">Stamdata</h2>
-      <form action={updateCaseAction} className="mt-4 grid gap-3 sm:grid-cols-2">
-        <input type="hidden" name="caseId" value={sag.id} />
-        <Field label="Titel">
-          <Input name="title" defaultValue={sag.title} className="sm:col-span-2" />
-        </Field>
-        <Field label="Kunde">
-          <Input name="customerName" defaultValue={sag.customerName} />
-        </Field>
-        <AddressAutocomplete
-          streetName="customerAddress"
-          postalName="customerPostal"
-          cityName="customerCity"
-          streetRequired
-          defaultStreet={sag.customerAddress}
-          defaultPostal={sag.customerPostal}
-          defaultCity={sag.customerCity}
-        />
-        <Field label="Telefon">
-          <Input name="customerPhone" type="tel" inputMode="tel" defaultValue={sag.customerPhone} />
-        </Field>
-        <Field label="E-mail">
-          <Input name="customerEmail" defaultValue={sag.customerEmail} />
-        </Field>
-        <Field label="Forsikring">
-          <Input name="insuranceCompany" defaultValue={sag.insuranceCompany} />
-        </Field>
-        <Field label="Skadenr.">
-          <Input name="claimNumber" defaultValue={sag.claimNumber} />
-        </Field>
-        <Field label="Fag">
-          <Select name="trade" defaultValue={sag.trade}>
-            {CASE_TRADES.map((trade) => (
-              <option key={trade} value={trade}>
-                {TRADE_LABELS[trade]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Prisform">
-          <Select name="pricingMode" defaultValue={sag.pricingMode}>
-            {PRICING_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {PRICING_MODE_LABELS[mode]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={sag.pricingMode === "FAST_PRIS" ? "Aftalt beløb, kr." : "Estimeret omsætning, kr."}>
-          <Input name="estimatedRevenue" inputMode="decimal" defaultValue={oreToKrInput(sag.estimatedRevenue)} />
-        </Field>
-        <Field label="Estimeret omkostning, kr.">
-          <Input name="estimatedCost" inputMode="decimal" defaultValue={oreToKrInput(sag.estimatedCost)} />
-        </Field>
-        <div className="sm:col-span-2">
-          <Field label="Beskrivelse">
-            <Textarea name="description" defaultValue={sag.description} rows={3} />
-          </Field>
-        </div>
-        <SubmitButton variant="secondary">Gem stamdata</SubmitButton>
-      </form>
     </Card>
   );
 }

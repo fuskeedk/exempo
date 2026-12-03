@@ -1,3 +1,8 @@
+import {
+  CASE_PRIORITY_LABELS,
+  CASE_PRIORITY_TONE,
+  isCasePriority,
+} from "@/lib/catalog";
 import { STATE_TONE, STATE_LABELS, isCaseState, type CaseState } from "@/lib/fsm";
 
 const invoiceTone: Record<string, string> = {
@@ -11,6 +16,16 @@ const invoiceTone: Record<string, string> = {
 export function StatusBadge({ state }: { state: string }) {
   const tone = isCaseState(state) ? STATE_TONE[state] : "stone";
   const label = isCaseState(state) ? STATE_LABELS[state] : state;
+  return (
+    <span className={`tone-${tone} inline-flex rounded-full px-2.5 py-1 text-xs font-semibold`}>
+      {label}
+    </span>
+  );
+}
+
+export function PriorityBadge({ priority }: { priority: string }) {
+  const tone = isCasePriority(priority) ? CASE_PRIORITY_TONE[priority] : "stone";
+  const label = isCasePriority(priority) ? CASE_PRIORITY_LABELS[priority] : priority;
   return (
     <span className={`tone-${tone} inline-flex rounded-full px-2.5 py-1 text-xs font-semibold`}>
       {label}

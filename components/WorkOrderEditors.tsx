@@ -4,6 +4,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { patchCaseAction } from "@/app/actions/cases";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
+  CASE_PRIORITIES,
+  CASE_PRIORITY_LABELS,
   ORDER_TYPES,
   ORDER_TYPE_LABELS,
   PRICING_MODES,
@@ -91,6 +93,7 @@ export function DescriptionEditor({
   requisition,
   claimNumber,
   orderType,
+  priority,
 }: {
   caseId: string;
   title: string;
@@ -98,6 +101,7 @@ export function DescriptionEditor({
   requisition: string;
   claimNumber: string;
   orderType: string;
+  priority: string;
 }) {
   return (
     <EditorForm caseId={caseId} section="description">
@@ -111,6 +115,16 @@ export function DescriptionEditor({
           {ORDER_TYPES.map((type) => (
             <option key={type} value={type}>
               {ORDER_TYPE_LABELS[type]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Prioritet
+        <select name="priority" defaultValue={priority}>
+          {CASE_PRIORITIES.map((item) => (
+            <option key={item} value={item}>
+              {CASE_PRIORITY_LABELS[item]}
             </option>
           ))}
         </select>

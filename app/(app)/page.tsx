@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CoverageBadge, StatusBadge } from "@/components/StatusBadge";
+import { CoverageBadge, PriorityBadge, StatusBadge } from "@/components/StatusBadge";
 import { Card, PageHeader } from "@/components/ui";
 import { canManageOffice, canSeeCaseCoverage, requireSession } from "@/lib/auth";
 import { TRADE_LABELS, isTrade } from "@/lib/catalog";
@@ -131,6 +131,7 @@ export default async function DashboardPage() {
                 <th className="pb-2">Sag</th>
                 <th className="pb-2">Kunde</th>
                 <th className="pb-2">Fag</th>
+                <th className="pb-2">Prioritet</th>
                 <th className="pb-2">Status</th>
                 {office ? <th className="pb-2">DG</th> : null}
               </tr>
@@ -146,6 +147,9 @@ export default async function DashboardPage() {
                   </td>
                   <td>{sag.customerName}</td>
                   <td>{isTrade(sag.trade) ? TRADE_LABELS[sag.trade] : sag.trade}</td>
+                  <td>
+                    <PriorityBadge priority={sag.priority} />
+                  </td>
                   <td>
                     <StatusBadge state={sag.state} />
                   </td>

@@ -11,8 +11,9 @@ import { takeFromVanAction } from "@/app/actions/van";
 import { uploadDocumentAction } from "@/app/actions/documents";
 import { createInvoiceAction } from "@/app/actions/invoices";
 import { createExtraWorkAction, setExtraWorkStatusAction } from "@/app/actions/field";
-import { KlsPanel, StamdataForm, Timeline } from "@/components/CasePanels";
-import { InvoiceBadge } from "@/components/StatusBadge";
+import { KlsPanel, Timeline } from "@/components/CasePanels";
+import { StamdataForm } from "@/components/StamdataForm";
+import { InvoiceBadge, PriorityBadge } from "@/components/StatusBadge";
 import { PhotoCapture } from "@/components/PhotoCapture";
 import { SignaturePad } from "@/components/SignaturePad";
 import { MaterialPriceCells } from "@/components/MaterialPriceCells";
@@ -267,6 +268,12 @@ export function WorkOrder({
                   </dd>
                 </div>
                 <div>
+                  <dt>Prioritet</dt>
+                  <dd>
+                    <PriorityBadge priority={sag.priority} />
+                  </dd>
+                </div>
+                <div>
                   <dt>Rek.nr.</dt>
                   <dd>{sag.requisition || "—"}</dd>
                 </div>
@@ -284,6 +291,7 @@ export function WorkOrder({
               requisition={sag.requisition}
               claimNumber={sag.claimNumber}
               orderType={sag.orderType}
+              priority={sag.priority}
             />
           </EditableSection>
 
@@ -544,6 +552,11 @@ export function WorkOrder({
               <SubmitButton>Tilføj dokumentation</SubmitButton>
             </form>
             <WorkOrderDocTools
+              caseId={sag.id}
+              customerName={sag.customerName}
+              customerEmail={sag.customerEmail}
+              projectLeaderName={sag.projectLeader?.name ?? ""}
+              projectLeaderEmail={sag.projectLeader?.email ?? ""}
               documents={sag.documents.map((doc) => ({
                 id: doc.id,
                 originalName: doc.originalName,
@@ -817,15 +830,15 @@ export function WorkOrder({
             <div id="kalkulation" />
           )}
 
+          {office ? (
+            <Section id="indstillinger" title="Indstillinger for ordre">
+              <StamdataForm sag={sag} />
+            </Section>
+          ) : null}
+
           <Section id="haendelser" title="Hændelsesforløb">
             <Timeline sag={sag} />
           </Section>
-
-          {office ? (
-            <Section id="indstillinger" title="Indstillinger for ordre">
-              <StamdataForm sag={sag} user={user} />
-            </Section>
-          ) : null}
         </div>
 
         <aside className="wo-rail no-print">
